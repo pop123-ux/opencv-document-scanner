@@ -1,5 +1,5 @@
 """OpenCV document scanner package."""
 
-from .scanner import DocumentScanResult, DocumentScanner
+from .scanner import DocumentScanner, DocumentScanResult
 
-__all__ = ["DocumentScanner", "DocumentScanResult"]
+__all__ = ["DocumentScanResult", "DocumentScanner"]
