@@ -69,6 +69,7 @@ python doc_scanner.py path\to\photo.jpg -o scans\photo_scan.png
 .
 |-- src/docscanner/
 |   |-- cli.py
+|   |-- homography.py
 |   `-- scanner.py
 |-- tests/
 |-- examples/
@@ -81,8 +82,34 @@ python doc_scanner.py path\to\photo.jpg -o scans\photo_scan.png
 1. Resize large images for faster contour detection.
 2. Convert to grayscale, blur, run Canny edge detection, and close gaps.
 3. Find the largest four-point contour.
-4. Order corners consistently and apply a perspective transform.
+4. Order corners consistently and apply a perspective transform (see below).
 5. Enhance the flattened scan for readability.
+
+## Perspective Correction
+
+The homography and the warp are written from scratch in `src/docscanner/homography.py`, without `cv2.getPerspectiveTransform` or `cv2.warpPerspective`.
+
+**Direct linear transformation.** A homography $H$ maps a point $(x, y)$ to $(u, v)$ through homogeneous coordinates:
+
+$$u = \frac{h_1 x + h_2 y + h_3}{h_7 x + h_8 y + h_9}, \qquad v = \frac{h_4 x + h_5 y + h_6}{h_7 x + h_8 y + h_9}$$
+
+Multiplying out the denominator gives two equations per corner that are linear in $h$. Four corners give an 8 by 9 system $Ah = 0$, and $h$ is the right singular vector of $A$ that spans its null space.
+
+**Hartley normalization.** Pixel coordinates put values near 1 and near a million in the same matrix. Each point set is first moved to its centroid and scaled to a mean distance of $\sqrt{2}$, then the normalization is undone on the result.
+
+**Inverse mapping with bilinear sampling.** Each output pixel is mapped back through $H^{-1}$ into the photo, so the output has no holes. The position usually falls between four pixels, which are blended by their distance to it. Outside the photo counts as black.
+
+**Agreement with OpenCV.** Same four corners, 440 by 360 output, 3-channel images, differences in grey levels (0 to 255):
+
+| Image | OpenCV 5.1: mean / max | OpenCV 4.8: mean / max |
+|---|---|---|
+| Synthetic document | 0.00002 / 1 | 0.033 / 5 |
+| `examples/sample-document.png` | 0.00003 / 1 | 0.036 / 5 |
+| Random noise | 0.0008 / 1 | 0.83 / 7 |
+
+OpenCV 4.8 rounds sample positions to 1/32 pixel, which accounts for its larger differences.
+
+**Cost.** The NumPy warp is much slower than OpenCV's: about 1.3 to 1.5 s against under 0.02 s for a 3000 by 2000 output from a 4000 by 3000 photo, on a 4-core cloud machine.
 
 ## Development
 

@@ -2,7 +2,9 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+import pytest
 
+from docscanner.homography import solve_homography, warp_perspective
 from docscanner.scanner import DocumentScanner, enhance_scan, order_points
 
 
@@ -54,3 +56,33 @@ def test_color_enhancement_keeps_three_channels() -> None:
 
     assert enhanced.ndim == 3
     assert enhanced.shape[2] == 3
+
+
+# Own code against OpenCV on the same corners. OpenCV 4.8 rounds sample positions to 1/32 pixel, which moves
+# pixels on sharp edges by up to 5 grey levels (OpenCV 5.1: at most 1), hence the tolerance.
+MAX_PIXEL_DIFFERENCE = 8
+MAX_MEAN_DIFFERENCE = 0.1
+
+
+@pytest.mark.parametrize(
+    "corners",
+    [
+        [[180, 90], [620, 130], [570, 500], [130, 450]],  # the document in the synthetic photo
+        [[-40, -30], [830, 20], [790, 640], [10, 580]],  # partly outside the photo: exercises the border
+    ],
+)
+def test_perspective_correction_matches_opencv(corners: list[list[int]]) -> None:
+    image = synthetic_document()
+    source = np.array(corners, dtype="float32")
+    width, height = 440, 360
+    destination = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype="float32")
+
+    matrix = solve_homography(source, destination)
+    expected_matrix = cv.getPerspectiveTransform(source, destination)
+    own = warp_perspective(image, matrix, (width, height))
+    expected = cv.warpPerspective(image, expected_matrix, (width, height))
+
+    np.testing.assert_allclose(matrix, expected_matrix, rtol=1e-8, atol=1e-8)
+    difference = np.abs(own.astype(int) - expected.astype(int))
+    assert difference.max() <= MAX_PIXEL_DIFFERENCE
+    assert difference.mean() <= MAX_MEAN_DIFFERENCE

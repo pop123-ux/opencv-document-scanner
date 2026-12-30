@@ -8,6 +8,8 @@ from typing import Literal
 import cv2 as cv
 import numpy as np
 
+from .homography import solve_homography, warp_perspective
+
 EnhancementMode = Literal["color", "gray", "bw"]
 
 
@@ -150,8 +152,8 @@ def four_point_transform(image: np.ndarray, points: np.ndarray) -> np.ndarray:
         ],
         dtype="float32",
     )
-    matrix = cv.getPerspectiveTransform(rect, destination)
-    return cv.warpPerspective(image, matrix, (max_width, max_height))
+    matrix = solve_homography(rect, destination)
+    return warp_perspective(image, matrix, (max_width, max_height))
 
 
 def enhance_scan(image: np.ndarray, mode: EnhancementMode = "bw") -> np.ndarray:
